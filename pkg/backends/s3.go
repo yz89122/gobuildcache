@@ -26,6 +26,7 @@ type S3Config struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	SessionToken    string
+	EndpointURL     string
 	UsePathStyle    bool
 }
 
@@ -56,6 +57,12 @@ func NewS3(bucket, prefix string, awsCfg S3Config) (*S3, error) {
 		configOpts = append(configOpts, config.WithCredentialsProvider(
 			credentials.NewStaticCredentialsProvider(awsCfg.AccessKeyID, awsCfg.SecretAccessKey, awsCfg.SessionToken),
 		))
+	}
+
+	if awsCfg.EndpointURL != "" {
+		// Custom endpoint for S3-compatible storage like Cloudflare R2,
+		// e.g. https://<ACCOUNT_ID>.r2.cloudflarestorage.com.
+		configOpts = append(configOpts, config.WithBaseEndpoint(awsCfg.EndpointURL))
 	}
 
 	cfg, err := config.LoadDefaultConfig(ctx, configOpts...)
