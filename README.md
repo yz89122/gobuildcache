@@ -21,7 +21,7 @@
 
 Effectively, `gobuildcache` leverages S3OZ as a distributed build cache for concurrent `go build` or `go test` processes regardless of whether they're running on a single machine or distributed across a fleet of CI VMs. This dramatically improves CI performance for large Go repositories because each CI process will behave as if running with an almost completely pre-populated build cache, even if the CI process was started on a completely ephemeral VM that has never compiled code or executed tests for the repository before.
 
-`gobuildcache` is highly sensitive to the latency of the remote storage backend, so it works best when running on self-hosted runners in AWS targeting an S3 Express One Zone bucket in the same region (and ideally same availability zone) as the self-hosted runners. That said, it doesn't have to be used that way. For example, if you're using Github's hosted runners or self-hosted runners outside of AWS, you can use a different storage solution like Tigris or Google Cloud Storage (GCS). For GCP users, enabling GCS Anywhere Cache can provide performance similar to S3OZ for read-heavy workloads. See `examples/github_actions_tigris.yml` for an example of using `gobuildcache` with Tigris.
+`gobuildcache` is highly sensitive to the latency of the remote storage backend, so it works best when running on self-hosted runners in AWS targeting an S3 Express One Zone bucket in the same region (and ideally same availability zone) as the self-hosted runners. That said, it doesn't have to be used that way. For example, if you're using Github's hosted runners or self-hosted runners outside of AWS, you can use a different storage solution like Tigris, Cloudflare R2, or Google Cloud Storage (GCS). For GCP users, enabling GCS Anywhere Cache can provide performance similar to S3OZ for read-heavy workloads. See `examples/github_actions_tigris.yml` for an example of using `gobuildcache` with Tigris.
 
 # Quick Start
 
@@ -64,7 +64,27 @@ go build ./...
 go test ./...
 ```
 
-> **Note**: All configuration environment variables support both `GOBUILDCACHE_<KEY>` and `<KEY>` forms (e.g., both `GOBUILDCACHE_S3_BUCKET` and `S3_BUCKET` work). The prefixed version takes precedence if both are set. The prefixed form is strongly recommended for AWS variables (`GOBUILDCACHE_AWS_REGION`, `GOBUILDCACHE_AWS_ACCESS_KEY_ID`, `GOBUILDCACHE_AWS_SECRET_ACCESS_KEY`, `GOBUILDCACHE_AWS_SESSION_TOKEN`) — by using the prefixed form instead of the standard `AWS_*` variables, you avoid those values being inherited by other processes in the same environment (e.g., test binaries spawned by `go test`). If the prefixed variable is set to an empty string, it falls through to the unprefixed version (or default).
+> **Note**: All configuration environment variables support both `GOBUILDCACHE_<KEY>` and `<KEY>` forms (e.g., both `GOBUILDCACHE_S3_BUCKET` and `S3_BUCKET` work). The prefixed version takes precedence if both are set. The prefixed form is strongly recommended for AWS variables (`GOBUILDCACHE_AWS_REGION`, `GOBUILDCACHE_AWS_ACCESS_KEY_ID`, `GOBUILDCACHE_AWS_SECRET_ACCESS_KEY`, `GOBUILDCACHE_AWS_SESSION_TOKEN`, `GOBUILDCACHE_AWS_ENDPOINT_URL_S3`) — by using the prefixed form instead of the standard `AWS_*` variables, you avoid those values being inherited by other processes in the same environment (e.g., test binaries spawned by `go test`). If the prefixed variable is set to an empty string, it falls through to the unprefixed version (or default).
+
+### Using Cloudflare R2 (and other S3-compatible storage)
+
+The S3 backend works with any S3-compatible object storage that supports a custom endpoint, such as [Cloudflare R2](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-go/) or Tigris. For R2, point the endpoint at your account's S3 API and use `auto` as the region:
+
+```bash
+export GOCACHEPROG=gobuildcache
+export GOBUILDCACHE_BACKEND_TYPE=s3
+export GOBUILDCACHE_S3_BUCKET=$BUCKET_NAME
+export GOBUILDCACHE_AWS_ENDPOINT_URL_S3=https://$ACCOUNT_ID.r2.cloudflarestorage.com
+export GOBUILDCACHE_AWS_REGION=auto  # Required by the SDK but not used by R2
+export GOBUILDCACHE_AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID
+export GOBUILDCACHE_AWS_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY
+go build ./...
+go test ./...
+```
+
+`$ACCOUNT_ID` is your Cloudflare account ID, and the credentials are the Access Key ID / Secret Access Key of an [R2 API token](https://developers.cloudflare.com/r2/api/tokens/). See `examples/github_actions_r2.yml` for a complete Github Actions example.
+
+The endpoint can also be set via the global `GOBUILDCACHE_AWS_ENDPOINT_URL` variable. Following the AWS SDK convention, the service-specific `AWS_ENDPOINT_URL_S3` form takes precedence over the global `AWS_ENDPOINT_URL` form.
 
 ### Using Google Cloud Storage (GCS)
 
@@ -292,6 +312,7 @@ All environment variables support both `GOBUILDCACHE_<KEY>` and `<KEY>` forms (e
 | (env var only) | `GOBUILDCACHE_AWS_ACCESS_KEY_ID` | (none) | AWS access key for S3 backend (falls back to `AWS_ACCESS_KEY_ID`) |
 | (env var only) | `GOBUILDCACHE_AWS_SECRET_ACCESS_KEY` | (none) | AWS secret key for S3 backend (falls back to `AWS_SECRET_ACCESS_KEY`) |
 | (env var only) | `GOBUILDCACHE_AWS_SESSION_TOKEN` | (none) | AWS session token for temporary credentials (falls back to `AWS_SESSION_TOKEN`) |
+| (env var only) | `GOBUILDCACHE_AWS_ENDPOINT_URL_S3` | (none) | Custom S3 endpoint URL for S3-compatible storage, e.g. Cloudflare R2 (falls back to `AWS_ENDPOINT_URL_S3`, then `GOBUILDCACHE_AWS_ENDPOINT_URL`/`AWS_ENDPOINT_URL`) |
 
 
 # How it Works

@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          # Use our own cache, obviously.
+          cache: false
+      - name: Install gobuildcache
+        run: go install github.com/richardartoul/gobuildcache@latest
+      - name: Run short tests
+        env:
+          GOBUILDCACHE_BACKEND_TYPE: s3
+          GOBUILDCACHE_S3_BUCKET: EXAMPLE_BUCKET
+          GOBUILDCACHE_S3_PREFIX: EXAMPLE_PREFIX
+          # Region is required by the AWS SDK but not used by R2.
+          GOBUILDCACHE_AWS_REGION: auto
+          # Access Key ID / Secret Access Key of an R2 API token,
+          # see https://developers.cloudflare.com/r2/api/tokens/
+          GOBUILDCACHE_AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          GOBUILDCACHE_AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # Replace EXAMPLE_ACCOUNT_ID with your Cloudflare account ID.
+          GOBUILDCACHE_AWS_ENDPOINT_URL_S3: https://EXAMPLE_ACCOUNT_ID.r2.cloudflarestorage.com
+          GOCACHEPROG: gobuildcache
+        run: go test ./...

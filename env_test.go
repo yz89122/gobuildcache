@@ -293,6 +293,8 @@ func TestResolveS3Config(t *testing.T) {
 			"AWS_ACCESS_KEY_ID", "GOBUILDCACHE_AWS_ACCESS_KEY_ID",
 			"AWS_SECRET_ACCESS_KEY", "GOBUILDCACHE_AWS_SECRET_ACCESS_KEY",
 			"AWS_SESSION_TOKEN", "GOBUILDCACHE_AWS_SESSION_TOKEN",
+			"AWS_ENDPOINT_URL", "GOBUILDCACHE_AWS_ENDPOINT_URL",
+			"AWS_ENDPOINT_URL_S3", "GOBUILDCACHE_AWS_ENDPOINT_URL_S3",
 		} {
 			t.Setenv(key, "")
 		}
@@ -304,7 +306,7 @@ func TestResolveS3Config(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cfg.Region != "" || cfg.AccessKeyID != "" || cfg.SecretAccessKey != "" || cfg.SessionToken != "" {
+		if cfg.Region != "" || cfg.AccessKeyID != "" || cfg.SecretAccessKey != "" || cfg.SessionToken != "" || cfg.EndpointURL != "" {
 			t.Errorf("expected empty config, got %+v", cfg)
 		}
 	})
@@ -379,6 +381,49 @@ func TestResolveS3Config(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "AWS_SECRET_ACCESS_KEY") {
 			t.Errorf("error should mention AWS_SECRET_ACCESS_KEY, got: %v", err)
+		}
+	})
+
+	t.Run("prefixed service-specific endpoint URL takes precedence", func(t *testing.T) {
+		clearAWSEnv(t)
+		t.Setenv("AWS_ENDPOINT_URL", "https://global.example.com")
+		t.Setenv("GOBUILDCACHE_AWS_ENDPOINT_URL", "https://prefixed-global.example.com")
+		t.Setenv("AWS_ENDPOINT_URL_S3", "https://s3.example.com")
+		t.Setenv("GOBUILDCACHE_AWS_ENDPOINT_URL_S3", "https://prefixed-s3.example.com")
+
+		cfg, err := resolveS3Config()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.EndpointURL != "https://prefixed-s3.example.com" {
+			t.Errorf("EndpointURL = %q, want %q", cfg.EndpointURL, "https://prefixed-s3.example.com")
+		}
+	})
+
+	t.Run("service-specific endpoint URL takes precedence over prefixed global", func(t *testing.T) {
+		clearAWSEnv(t)
+		t.Setenv("GOBUILDCACHE_AWS_ENDPOINT_URL", "https://prefixed-global.example.com")
+		t.Setenv("AWS_ENDPOINT_URL_S3", "https://s3.example.com")
+
+		cfg, err := resolveS3Config()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.EndpointURL != "https://s3.example.com" {
+			t.Errorf("EndpointURL = %q, want %q", cfg.EndpointURL, "https://s3.example.com")
+		}
+	})
+
+	t.Run("falls back to global endpoint URL", func(t *testing.T) {
+		clearAWSEnv(t)
+		t.Setenv("AWS_ENDPOINT_URL", "https://global.example.com")
+
+		cfg, err := resolveS3Config()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.EndpointURL != "https://global.example.com" {
+			t.Errorf("EndpointURL = %q, want %q", cfg.EndpointURL, "https://global.example.com")
 		}
 	})
 

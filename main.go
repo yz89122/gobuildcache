@@ -460,7 +460,11 @@ func resolveS3Config() (backends.S3Config, error) {
 		AccessKeyID:     getEnvWithPrefix("AWS_ACCESS_KEY_ID", ""),
 		SecretAccessKey: getEnvWithPrefix("AWS_SECRET_ACCESS_KEY", ""),
 		SessionToken:    getEnvWithPrefix("AWS_SESSION_TOKEN", ""),
-		UsePathStyle:    getEnvBoolWithPrefix("AWS_S3_USE_PATH_STYLE", false),
+		// Custom endpoint for S3-compatible storage like Cloudflare R2 or Tigris.
+		// Following the AWS SDK convention, the service-specific variable
+		// (AWS_ENDPOINT_URL_S3) takes precedence over the global one (AWS_ENDPOINT_URL).
+		EndpointURL:  getEnvWithPrefix("AWS_ENDPOINT_URL_S3", getEnvWithPrefix("AWS_ENDPOINT_URL", "")),
+		UsePathStyle: getEnvBoolWithPrefix("AWS_S3_USE_PATH_STYLE", false),
 	}
 
 	// Validate that credentials are either both set or both unset.
